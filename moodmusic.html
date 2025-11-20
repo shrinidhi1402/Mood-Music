@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>MoodTunes — Add Custom Songs + Spotify Redirect</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b1220; --card:#c6c7ca; --accent:#00c7d7; --muted:#9aa4b2; --glass: rgba(255,255,255,0.03);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+  }
+  .light-theme{ --bg:#fbfbfd; --card:#ffffff; --accent:#0066cc; --muted:#576574; --glass: rgba(2,6,23,0.03); color: #06202a; }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:linear-gradient(180deg,var(--bg) 0%, #071225 60%);color:inherit}
+  .wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
+  .app{width:100%;max-width:980px;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(0,0,0,0.02));border-radius:16px;padding:20px;box-shadow:0 10px 30px rgba(2,6,23,0.6);display:grid;grid-template-columns:360px 1fr;gap:18px}
+  header{display:flex;align-items:center;gap:12px}
+  h1{margin:0;font-size:20px}
+  .left{padding:16px;background:var(--glass);border-radius:12px;display:flex;flex-direction:column;gap:12px}
+  .moods{display:flex;flex-direction:column;gap:10px;max-height:220px;overflow:auto;padding-right:6px
+}
+  .mood-btn{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;border:1px solid rgba(255, 248, 248, 0.941);cursor:pointer;background:transparent}
+  .mood-btn.active{background:linear-gradient(90deg,rgba(0,199,215,0.12),rgba(0,199,215,0.06));border-color:rgba(0,199,215,0.18)}
+  .hint{font-size:13px;color:var(--muted)}
+  .right{padding:16px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.015),rgba(0,0,0,0.02));display:flex;flex-direction:column;gap:14px}
+  .playlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+  .song{background:rgba(255,255,255,0.02);border-radius:10px;padding:10px;border:1px solid rgba(255,255,255,0.03);display:flex;flex-direction:column;gap:8px;cursor:pointer}
+  .song .title{font-weight:600}
+  .song .artist{font-size:13px;color:var(--muted)}
+  .song .actions{display:flex;gap:8px;margin-top:auto}
+  .btn{padding:8px 10px;border-radius:8px;border:0;cursor:pointer;font-weight:600}
+  .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+  .btn.primary{background:var(--accent);color:#03282c}
+  .fav{margin-left:auto;background:transparent;border:0;cursor:pointer;font-size:18px;color:var(--muted)}
+  .fav.active{color:#ff8080}
+  .topbar{display:flex;align-items:center;gap:12px}
+  .search{flex:1;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+  .controls{display:flex;gap:8px}
+  .bg-mood{height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:rgb(255, 255, 255)}
+  .bg-happy{background:linear-gradient(135deg,#fff2d8 0%, #ffe6b3 100%);color:#f4efef}
+  .bg-chill{background:linear-gradient(135deg,#dff4ff 0%, #bfe9ff 100%);color:#06202a}
+  .bg-focus{background:linear-gradient(135deg,#e9f7db 0%, #d2f0b0 100%);color:#12300a}
+  .bg-sad{background:linear-gradient(135deg,#f3e9ff 0%, #e0d0ff 100%);color:#2a0b3a}
+  .bg-energetic{background:linear-gradient(135deg,#ffdfe6 0%, #ffb3c7 100%);color:#2b0214}
+  .controls-row{display:flex;gap:8px;align-items:center}
+  .lang-select{padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent}
+  .empty{padding:24px;border-radius:10px;background:rgba(255,255,255,0.01);border:1px dashed rgba(255,255,255,0.02);color:var(--muted)}
+  .form-row{display:flex;gap:8px;flex-wrap:wrap}
+  .input{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit;flex:1}
+  .small{flex:0 0 120px}
+  .footer{font-size:13px;color:var(--muted);margin-top:auto;display:flex;justify-content:space-between;align-items:center}
+  @media (max-width:900px){ .app{grid-template-columns:1fr; padding:12px} .moods{max-height:none} }
+  /* HAPPY text color */
+.mood-btn[data-mood="happy"] {
+  color: #fffbe7;   /* Yellow-ish */
+}
+#listTitle {
+  color: #fffbe7;   /* change here */
+}
+#subTitle {
+  color: #b0c4ff;   /* softer color */
+}
+.song .artist {
+  color: #8aa4c2;   /* or any color you want */
+}
+
+/* CHILL text color */
+.mood-btn[data-mood="chill"] {
+  color: #fffbe7;   /* Light blue */
+}
+.mood-btn[data-mood="romantic"] {
+  color: #fffbe7;   /* Light blue */
+}
+/* FOCUS text color */
+.mood-btn[data-mood="focus"] {
+  color: #fffbe7;   /* Green-ish */
+}
+.song .title {
+  color: #ffffff;   /* change this to any color */
+}
+
+
+/* SAD text color */
+.mood-btn[data-mood="sad"] {
+  color: #fffbe7;  /* Purple-ish */
+}
+
+/* ENERGETIC text color */
+.mood-btn[data-mood="energetic"] {
+  color: #fffbe7;   /* Pink-ish */
+}
+#title {
+  color: #ffffff;   /* your desired color */
+}
+#moods{
+    color: #fffbe7;
+}
+
+
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <main class="app" role="main" aria-labelledby="title">
+      <section class="left" aria-labelledby="mood-title">
+        <div>
+          <header><h1 id="title">MoodTunes</h1></header>
+        
+          <p class="hint">Pick language first — then choose mood. Add your own songs and open them directly on Spotify.</p>
+        </div>
+
+        <!-- LANGUAGE PICKER -->
+        <div>
+          <label for="language" class="hint">Select language</label>
+          <select id="language" class="lang-select" aria-label="Language"></select>
+        </div>
+
+        <!-- MOODS -->
+        <div id="moodArea" class="moods" aria-live="polite" style="margin-top:8px"></div>
+
+        <div id="preview" class="bg-mood" style="display:none;margin-top:8px"></div>
+
+        <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+          <input id="searchInput" class="search" placeholder="Filter songs (title or artist)"/>
+          <div class="controls">
+            <button id="exportBtn" class="btn secondary" title="Export favorites as CSV">Export</button>
+            <button id="shareBtn" class="btn secondary" title="Share favorites link">Share</button>
+            <button id="clearFavsBtn" class="btn secondary" title="Clear favorites">Clear</button>
+          </div>
+        </div>
+
+        <!-- ADD CUSTOM SONG -->
+        <div style="margin-top:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div class="hint">Add your own song (saved per language)</div>
+          </div>
+          <div class="form-row" style="margin-top:8px">
+            <input id="newTitle" class="input" placeholder="Song title"/>
+            <input id="newArtist" class="input" placeholder="Artist"/>
+          </div>
+          <div class="form-row" style="margin-top:8px">
+            <select id="newMood" class="input small"></select>
+            <button id="addSongBtn" class="btn primary" style="flex:0 0 110px">Add Song</button>
+          </div>
+        </div>
+
+        <!-- Text mood detection -->
+        <div style="margin-top:12px">
+          <label for="moodText" class="hint">Describe how you feel (auto-detect mood)</label>
+          <input id="moodText" class="input" placeholder="e.g. I'm feeling energetic and pumped!" />
+        </div>
+
+        <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+          <button id="themeToggle" class="btn secondary" title="Toggle theme">Toggle theme</button>
+        </div>
+
+        <div class="hint" style="margin-top:8px">Favorites and custom songs are saved in your browser and namespaced by language. Clicking a song opens Spotify.</div>
+      </section>
+
+      <section class="right" aria-labelledby="list-title">
+        <div class="topbar">
+          <div style="display:flex;flex-direction:column">
+            <div id="listTitle" style="font-weight:700">Choose a language</div>
+            <div id="subTitle" class="hint">Then pick a mood to see curated & custom tracks</div>
+          </div>
+          <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+            <div class="hint">Favorites: <span id="favCount">0</span></div>
+          </div>
+        </div>
+
+        <div id="playlist" class="playlist">
+          <div class="empty">Pick a language and mood to display curated tracks.</div>
+        </div>
+
+        <div class="footer">
+          <div>Built with HTML • CSS • JS — Mood + Language + Custom Songs</div>
+          <div class="hint">Tip: Click a song card to open Spotify search for that track.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+<script>
+// ====== BASE CONTENT (language + mood tracks) ======
+const CONTENT = {
+  en: {
+    label: 'English',
+    moods: {
+      happy: [
+        {title: "Can't Stop the Feeling!", artist: "Justin Timberlake"},
+        {title: "Good 4 U", artist: "Olivia Rodrigo"},
+        {title: "Levitating", artist: "Dua Lipa"},
+        {title: "Blinding Lights", artist: "The Weeknd"}
+      ],
+      romantic: [
+  { title: "Perfect", artist: "Ed Sheeran" },
+  { title: "All of Me", artist: "John Legend" },
+  { title: "Thinking Out Loud", artist: "Ed Sheeran" },
+  { title: "At My Worst", artist: "Pink Sweat$" }
+],
+
+      chill: [
+        {title: "Sunset Lover", artist: "Petit Biscuit"},
+        {title: "Coffee", artist: "Beabadoobee"},
+        {title: "Slow Dancing in the Dark", artist: "Joji"},
+        {title: "Weightless", artist: "Marconi Union"}
+      ],
+      focus: [
+        {title: "Experience", artist: "Ludovico Einaudi"},
+        {title: "Time", artist: "Hans Zimmer"},
+        {title: "Prelude", artist: "Jon Hopkins"},
+        {title: "Electra", artist: "Airstream"}
+      ],
+      sad: [
+        {title: "Someone You Loved", artist: "Lewis Capaldi"},
+        {title: "When The Party's Over", artist: "Billie Eilish"},
+        {title: "Skinny Love", artist: "Bon Iver"},
+        {title: "All I Want", artist: "Kodaline"}
+      ],
+      energetic: [
+        {title: "Titanium", artist: "David Guetta ft. Sia"},
+        {title: "Eye of the Tiger", artist: "Survivor"},
+        {title: "Don't Let Me Down", artist: "The Chainsmokers"},
+        {title: "Stronger", artist: "Kanye West"}
+      ]
+    }
+  },
+  hi: {
+    label: 'Hindi',
+    moods: {
+      happy: [
+        {title: "Nashe Si Chadh Gayi", artist: "Arijit Singh"},
+        {title: "Gallan Goodiyaan", artist: "Dil Dhadakne Do"},
+        {title: "Kala Chashma", artist: "Amar Arshi"},
+        {title: "Badtameez Dil", artist: "Sajid-Wajid"}
+      ],
+      chill: [
+        {title: "Khairiyat", artist: "Arijit Singh"},
+        {title: "Agar Tum Saath Ho", artist: "Alka Yagnik, Arijit Singh"},
+        {title: "Tum Hi Ho", artist: "Arijit Singh"},
+        {title: "Phir Le Aya Dil", artist: "Rekha Bhardwaj"}
+      ],
+      focus: [
+        {title: "Kun Faya Kun (Instrumental)", artist: "A.R. Rahman"},
+        {title: "Maa", artist: "A. R. Rahman"},
+        {title: "Roobaroo (Instrumental)", artist: "A. R. Rahman"},
+        {title: "Shor Machega (Soft)", artist: "Divine"}
+      ],
+      sad: [
+        {title: "Channa Mereya", artist: "Arijit Singh"},
+        {title: "Tujhe Kitna Chahne Lage", artist: "Arijit Singh"},
+        {title: "Tum Se Hi", artist: "Mohit Chauhan"},
+        {title: "Humsafar", artist: "Akhtar Chanal"}
+      ],
+      energetic: [
+        {title: "Malhari", artist: "Vishal Dadlani"},
+        {title: "Jai Ho (Ritmo Remix)", artist: "A. R. Rahman"},
+        {title: "Aala Re Aala", artist: "Sukhwinder Singh"},
+        {title: "Abhi Toh Party Shuru Hui Hai", artist: "Amaal Mallik"}
+      ]
+    }
+  },
+  es: {
+    label: 'Spanish',
+    moods: {
+      happy: [
+        {title: "Vivir Mi Vida", artist: "Marc Anthony"},
+        {title: "Bailando", artist: "Enrique Iglesias"},
+        {title: "La Bicicleta", artist: "Carlos Vives & Shakira"},
+        {title: "Danza Kuduro", artist: "Don Omar"}
+      ],
+      chill: [
+        {title: "Amor Eterno (Acoustic)", artist: "Juan Gabriel"},
+        {title: "Agua", artist: "Jarina De Marco"},
+        {title: "Te Vi Venir", artist: "Sin Bandera"},
+        {title: "Rayando el Sol (Acoustic)", artist: "Maná"}
+      ],
+      focus: [
+        {title: "Clubbed to Death (Spanish Mix)", artist: "Rob Dougan"},
+        {title: "El Seco", artist: "Instrumental Focus"},
+        {title: "Meditacion", artist: "Instrumental Latino"},
+        {title: "Piano Study", artist: "Various Artists"}
+      ],
+      sad: [
+        {title: "Corazón Espinado", artist: "Santana & Maná"},
+        {title: "El Triste", artist: "José José"},
+        {title: "La Llorona", artist: "Chavela Vargas"},
+        {title: "Aunque No Sea Conmigo", artist: "Depedro"}
+      ],
+      energetic: [
+        {title: "Gasolina", artist: "Daddy Yankee"},
+        {title: "La Gozadera", artist: "Gente de Zona"},
+        {title: "Taki Taki", artist: "DJ Snake"},
+        {title: "Bombo", artist: "Various"}
+      ]
+    }
+  }
+};
+
+// ====== DOM & STATE ======
+const languageSelect = document.getElementById('language');
+const moodArea = document.getElementById('moodArea');
+const playlistEl = document.getElementById('playlist');
+const listTitle = document.getElementById('listTitle');
+const subTitle = document.getElementById('subTitle');
+const preview = document.getElementById('preview');
+const searchInput = document.getElementById('searchInput');
+const favCountEl = document.getElementById('favCount');
+const exportBtn = document.getElementById('exportBtn');
+const shareBtn = document.getElementById('shareBtn');
+const clearFavsBtn = document.getElementById('clearFavsBtn');
+const moodTextInput = document.getElementById('moodText');
+const themeToggle = document.getElementById('themeToggle');
+const newTitle = document.getElementById('newTitle');
+const newArtist = document.getElementById('newArtist');
+const newMood = document.getElementById('newMood');
+const addSongBtn = document.getElementById('addSongBtn');
+
+let currentLang = null;
+let currentMood = null;
+
+// favorites namespaced by lang: key = `${lang}|${title} - ${artist}`
+let favorites = loadFavorites();
+// custom songs persisted per language: { lang: [ {title,artist,mood} ] }
+let customSongs = loadCustomSongs();
+
+// ====== STORAGE HELPERS ======
+function saveFavorites(){ try { localStorage.setItem('moodTunesFavs', JSON.stringify(favorites)); updateFavCount(); } catch(e){} }
+function loadFavorites(){ try { return JSON.parse(localStorage.getItem('moodTunesFavs')||'{}'); } catch(e){ return {}; } }
+function updateFavCount(){ favCountEl.textContent = Object.keys(favorites).length; }
+
+function saveCustomSongs(){ try { localStorage.setItem('moodTunesCustomSongs', JSON.stringify(customSongs)); } catch(e){} }
+function loadCustomSongs(){ try { return JSON.parse(localStorage.getItem('moodTunesCustomSongs')||'{}'); } catch(e){ return {}; } }
+
+function formatKey(song, lang){ return `${lang}|${song.title} - ${song.artist}`; }
+function openSearchOnSpotify(song, lang){
+  const q = encodeURIComponent(`${song.title} ${song.artist}`);
+  window.open(`https://open.spotify.com/search/${q}`, '_blank');
+}
+function openSearchOnYouTube(song, lang){
+  const q = encodeURIComponent(`${song.title} ${song.artist} ${lang === 'hi' ? 'Hindi' : lang === 'es' ? 'Spanish' : ''}`.trim());
+  window.open(`https://www.youtube.com/results?search_query=${q}`, '_blank');
+}
+
+// ====== THEME ======
+function applyTheme(t){
+  if(t === 'light') document.documentElement.classList.add('light-theme');
+  else document.documentElement.classList.remove('light-theme');
+  try { localStorage.setItem('moodTunesTheme', t); } catch(e){}
+}
+themeToggle.addEventListener('click', ()=>{
+  const current = localStorage.getItem('moodTunesTheme') === 'light' ? 'light' : 'dark';
+  const next = current === 'light' ? 'dark' : 'light';
+  applyTheme(next);
+});
+(function initTheme(){
+  const t = localStorage.getItem('moodTunesTheme') || (window.matchMedia && window.matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark');
+  applyTheme(t);
+})();
+
+// ====== RENDER LANGUAGES & MOODS ======
+function populateLanguages(){
+  languageSelect.innerHTML = '';
+  for(const code of Object.keys(CONTENT)){
+    const opt = document.createElement('option'); opt.value = code; opt.textContent = CONTENT[code].label;
+    languageSelect.appendChild(opt);
+  }
+}
+function renderMoodButtons(){
+  moodArea.innerHTML = '';
+  const moods = Object.keys(CONTENT[currentLang].moods);
+  // populate newMood select options too
+  newMood.innerHTML = '';
+  for(const mood of moods){
+    const btn = document.createElement('button'); btn.className = 'mood-btn'; btn.dataset.mood = mood;
+    const label = mood.charAt(0).toUpperCase() + mood.slice(1);
+    btn.innerHTML = `${moodEmoji(mood)} ${label}`;
+    btn.addEventListener('click', ()=> selectMood(mood));
+    moodArea.appendChild(btn);
+
+    const opt = document.createElement('option'); opt.value = mood; opt.textContent = label;
+    newMood.appendChild(opt);
+  }
+}
+
+function moodEmoji(mood){
+  return mood === 'happy' ? '😊' : mood === 'chill' ? '😌' : mood === 'focus' ? '🧠' : mood === 'sad' ? '😔' : '⚡';
+}
+
+// ====== MERGE CUSTOM SONGS WITH BASE CONTENT FOR CURRENT LANG ======
+function getAllSongsForLangAndMood(lang, mood){
+  const base = (CONTENT[lang] && CONTENT[lang].moods[mood]) ? CONTENT[lang].moods[mood].slice() : [];
+  const customForLang = customSongs[lang] || [];
+  const customFiltered = customForLang.filter(s => s.mood === mood).map(s => ({title: s.title, artist: s.artist, custom: true}));
+  return [...customFiltered, ...base];
+}
+
+// ====== RENDER PLAYLIST (clicking card opens Spotify) ======
+function renderPlaylist(mood, filter=''){
+  playlistEl.innerHTML = '';
+  const data = getAllSongsForLangAndMood(currentLang, mood);
+  const filtered = data.filter(s => (s.title + ' ' + (s.artist||'')).toLowerCase().includes(filter.toLowerCase()));
+  if(filtered.length === 0){
+    playlistEl.innerHTML = `<div class="empty">No tracks found for ${mood} in ${CONTENT[currentLang].label}.</div>`;
+    return;
+  }
+  for(const song of filtered){
+    const lang = currentLang;
+    const k = formatKey(song, lang);
+    const div = document.createElement('div'); div.className = 'song';
+    div.innerHTML = `
+      <div>
+        <div class="title">${song.title}${song.custom ? ' • (custom)' : ''}</div>
+        <div class="artist">${song.artist || ''}</div>
+      </div>
+      <div class="actions">
+        <button class="btn secondary open-yt">YouTube</button>
+        <button class="btn primary open-spot">Spotify</button>
+        <button class="fav ${favorites[k] ? 'active' : ''}" title="Toggle favorite">${favorites[k] ? '♥' : '♡'}</button>
+      </div>`;
+    // clicking the whole card (except fav) opens Spotify
+    div.addEventListener('click', (e) => {
+      // if clicking the fav button, ignore card click
+      if(e.target.closest('.fav')) return;
+      // if clicking buttons let their handlers run; but still allow redirect when clicking card background
+      if(e.target.closest('.open-yt') || e.target.closest('.open-spot')) return;
+      openSearchOnSpotify(song, lang);
+    });
+    div.querySelector('.open-yt').addEventListener('click', (ev)=> { ev.stopPropagation(); openSearchOnYouTube(song, lang); });
+    div.querySelector('.open-spot').addEventListener('click', (ev)=> { ev.stopPropagation(); openSearchOnSpotify(song, lang); });
+    const favBtn = div.querySelector('.fav');
+    favBtn.addEventListener('click', (ev)=> {
+      ev.stopPropagation();
+      if(favorites[k]){ delete favorites[k]; favBtn.classList.remove('active'); favBtn.textContent = '♡'; }
+      else { favorites[k] = {...song, lang}; favBtn.classList.add('active'); favBtn.textContent = '♥'; }
+      saveFavorites();
+    });
+    playlistEl.appendChild(div);
+  }
+}
+
+// ====== LANGUAGE & MOOD SELECTION ======
+languageSelect.addEventListener('change', ()=>{
+  currentLang = languageSelect.value;
+  try { localStorage.setItem('moodTunesLang', currentLang); } catch(e){}
+  currentMood = null;
+  listTitle.textContent = `Pick a mood — ${CONTENT[currentLang].label}`;
+  subTitle.textContent = `Select a mood to see tracks in ${CONTENT[currentLang].label}`;
+  preview.style.display = 'none';
+  renderMoodButtons();
+  playlistEl.innerHTML = `<div class="empty">Pick a mood to display curated tracks in ${CONTENT[currentLang].label}.</div>`;
+  updateFavCount();
+});
+
+function selectMood(mood){
+  currentMood = mood;
+  Array.from(moodArea.children).forEach(b=>b.classList.toggle('active', b.dataset.mood === mood));
+  listTitle.textContent = `${mood.charAt(0).toUpperCase()+mood.slice(1)} vibes — ${CONTENT[currentLang].label}`;
+  subTitle.textContent = `Curated tracks for ${mood} in ${CONTENT[currentLang].label}.`;
+  preview.style.display = 'block';
+  preview.className = 'bg-mood bg-' + mood;
+  preview.textContent = `${CONTENT[currentLang].label} • ${mood.toUpperCase()}`;
+  renderPlaylist(mood, searchInput.value.trim());
+  try { localStorage.setItem('moodTunesLastMood', JSON.stringify({lang:currentLang, mood:currentMood})); } catch(e){}
+}
+
+// ====== SEARCH FILTER ======
+searchInput.addEventListener('input', ()=> {
+  if(!currentMood) return;
+  renderPlaylist(currentMood, searchInput.value.trim());
+});
+
+// ====== EXPORT / SHARE / CLEAR ======
+function exportFavoritesCSV(){
+  const rows = [["Language","Title","Artist"]];
+  for(const k of Object.keys(favorites)){
+    const s = favorites[k];
+    rows.push([s.lang || '', s.title, s.artist]);
+  }
+  if(rows.length===1){ alert("No favorites to export."); return; }
+  const csv = rows.map(r => r.map(c=>`"${(c+'').replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'moodtunes_favorites.csv';
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+exportBtn.addEventListener('click', exportFavoritesCSV);
+
+function buildShareURL(){
+  const arr = Object.values(favorites);
+  if(arr.length===0){ alert('No favorites to share.'); return null; }
+  const payload = { favorites: arr };
+  const json = JSON.stringify(payload);
+  const b64 = btoa(unescape(encodeURIComponent(json)));
+  const u = new URL(window.location.href);
+  u.searchParams.set('f', b64);
+  return u.toString();
+}
+shareBtn.addEventListener('click', ()=>{
+  const url = buildShareURL();
+  if(!url) return;
+  navigator.clipboard?.writeText(url).then(()=> alert('Share link copied to clipboard!'), ()=> prompt('Copy this share link:', url));
+});
+
+clearFavsBtn.addEventListener('click', ()=> {
+  if(!confirm('Clear all favorites?')) return;
+  favorites = {}; saveFavorites();
+  if(currentMood) renderPlaylist(currentMood, searchInput.value.trim());
+});
+
+// Import favorites from URL
+(function importFavoritesFromURL(){
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const f = params.get('f');
+    if(!f) return;
+    const json = decodeURIComponent(escape(atob(f)));
+    const payload = JSON.parse(json);
+    if(!payload || !Array.isArray(payload.favorites)) return;
+    if(confirm(`Import ${payload.favorites.length} favorites from shared link? This will merge with your current favorites.`)){
+      for(const s of payload.favorites){
+        const k = `${s.lang||'en'}|${s.title} - ${s.artist}`;
+        favorites[k] = s;
+      }
+      saveFavorites();
+      if(currentMood) renderPlaylist(currentMood, searchInput.value.trim());
+      alert('Favorites imported!');
+    }
+  } catch(e){ console.warn('Failed to import shared favorites', e); }
+})();
+
+// ====== TEXT MOOD DETECTION ======
+const MOOD_KEYWORDS = {
+  happy: ['happy','joy','excited','good','great','fun','cheer','smile','glad','khush','khushi'],
+  chill: ['calm','relaxed','chill','peace','mellow','laid','cozy','shaant','shant'],
+  focus: ['study','focus','concentrate','work','productive','exam','coding','read','padho'],
+  sad: ['sad','lonely','down','tear','blue','melancholy','depressed','heartbroken','udos'],
+  energetic: ['energy','energetic','pumped','hype','workout','dance','hyper','amazing','josh']
+};
+function detectMoodFromText(text){
+  const score = {};
+  text = (text||'').toLowerCase();
+  for(const m of Object.keys(MOOD_KEYWORDS)) score[m] = 0;
+  for(const m of Object.keys(MOOD_KEYWORDS)){
+    for(const kw of MOOD_KEYWORDS[m]) if(text.includes(kw)) score[m] += 1;
+  }
+  let best = null, bestScore = 0;
+  for(const m of Object.keys(score)) if(score[m] > bestScore){ best = m; bestScore = score[m]; }
+  return bestScore > 0 ? best : null;
+}
+moodTextInput.addEventListener('keydown', e => {
+  if(e.key === 'Enter'){
+    const mood = detectMoodFromText(moodTextInput.value.trim());
+    if(!mood){ alert('Could not detect mood from text. Try words like "happy", "calm", "focus", "sad", or "energetic".'); return; }
+    if(!CONTENT[currentLang].moods[mood]){ alert('Detected mood not available for selected language.'); return; }
+    selectMood(mood);
+    const btn = Array.from(moodArea.children).find(b=>b.dataset.mood===mood);
+    if(btn) btn.scrollIntoView({behavior:'smooth', block:'center'});
+  }
+});
+
+// ====== ADD CUSTOM SONG HANDLER ======
+addSongBtn.addEventListener('click', ()=>{
+  const title = newTitle.value.trim();
+  const artist = newArtist.value.trim();
+  const mood = newMood.value;
+  if(!title || !artist){ alert('Please enter title and artist.'); return; }
+  if(!currentLang){ alert('Select a language first.'); return; }
+  // ensure structure
+  if(!customSongs[currentLang]) customSongs[currentLang] = [];
+  customSongs[currentLang].push({ title, artist, mood });
+  saveCustomSongs();
+  // clear inputs
+  newTitle.value = ''; newArtist.value = '';
+  // if viewing same mood, re-render
+  if(currentMood === mood) renderPlaylist(currentMood, searchInput.value.trim());
+  alert('Song added to custom list for ' + CONTENT[currentLang].label + ' • ' + mood);
+});
+
+// ====== INIT ======
+function init(){
+  populateLanguages();
+  // load last language or default
+  try {
+    const lastLang = localStorage.getItem('moodTunesLang') || 'en';
+    currentLang = CONTENT[lastLang] ? lastLang : 'en';
+  } catch(e){ currentLang = 'en'; }
+  languageSelect.value = currentLang;
+  renderMoodButtons();
+  // restore last mood if present and valid
+  try {
+    const last = JSON.parse(localStorage.getItem('moodTunesLastMood') || 'null');
+    if(last && last.lang && last.mood && CONTENT[last.lang] && CONTENT[last.lang].moods[last.mood]){
+      currentLang = last.lang; languageSelect.value = currentLang; renderMoodButtons(); selectMood(last.mood);
+      setTimeout(()=> {
+        const btn = Array.from(moodArea.children).find(b=>b.dataset.mood===last.mood);
+        if(btn) btn.classList.add('active');
+      }, 100);
+    }
+  } catch(e){}
+  updateFavCount();
+}
+init();
+
+</script>
+</body>
+</html>
