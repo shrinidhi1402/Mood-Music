@@ -77,7 +77,7 @@
   color: #fffbe7;   /* Green-ish */
 }
 .song .title {
-  color: #ffffff;   /* change this to any color */
+  color: #ffffff;  
 }
 
 
@@ -110,7 +110,7 @@
           <p class="hint">Pick language first — then choose mood. Add your own songs and open them directly on Spotify.</p>
         </div>
 
-        <!-- LANGUAGE PICKER -->
+       
         <div>
           <label for="language" class="hint">Select language</label>
           <select id="language" class="lang-select" aria-label="Language"></select>
@@ -320,12 +320,11 @@ const addSongBtn = document.getElementById('addSongBtn');
 let currentLang = null;
 let currentMood = null;
 
-// favorites namespaced by lang: key = `${lang}|${title} - ${artist}`
 let favorites = loadFavorites();
-// custom songs persisted per language: { lang: [ {title,artist,mood} ] }
+
 let customSongs = loadCustomSongs();
 
-// ====== STORAGE HELPERS ======
+
 function saveFavorites(){ try { localStorage.setItem('moodTunesFavs', JSON.stringify(favorites)); updateFavCount(); } catch(e){} }
 function loadFavorites(){ try { return JSON.parse(localStorage.getItem('moodTunesFavs')||'{}'); } catch(e){ return {}; } }
 function updateFavCount(){ favCountEl.textContent = Object.keys(favorites).length; }
@@ -343,7 +342,7 @@ function openSearchOnYouTube(song, lang){
   window.open(`https://www.youtube.com/results?search_query=${q}`, '_blank');
 }
 
-// ====== THEME ======
+
 function applyTheme(t){
   if(t === 'light') document.documentElement.classList.add('light-theme');
   else document.documentElement.classList.remove('light-theme');
@@ -359,7 +358,7 @@ themeToggle.addEventListener('click', ()=>{
   applyTheme(t);
 })();
 
-// ====== RENDER LANGUAGES & MOODS ======
+
 function populateLanguages(){
   languageSelect.innerHTML = '';
   for(const code of Object.keys(CONTENT)){
@@ -370,7 +369,7 @@ function populateLanguages(){
 function renderMoodButtons(){
   moodArea.innerHTML = '';
   const moods = Object.keys(CONTENT[currentLang].moods);
-  // populate newMood select options too
+  
   newMood.innerHTML = '';
   for(const mood of moods){
     const btn = document.createElement('button'); btn.className = 'mood-btn'; btn.dataset.mood = mood;
@@ -388,7 +387,7 @@ function moodEmoji(mood){
   return mood === 'happy' ? '😊' : mood === 'chill' ? '😌' : mood === 'focus' ? '🧠' : mood === 'sad' ? '😔' : '⚡';
 }
 
-// ====== MERGE CUSTOM SONGS WITH BASE CONTENT FOR CURRENT LANG ======
+
 function getAllSongsForLangAndMood(lang, mood){
   const base = (CONTENT[lang] && CONTENT[lang].moods[mood]) ? CONTENT[lang].moods[mood].slice() : [];
   const customForLang = customSongs[lang] || [];
@@ -396,7 +395,7 @@ function getAllSongsForLangAndMood(lang, mood){
   return [...customFiltered, ...base];
 }
 
-// ====== RENDER PLAYLIST (clicking card opens Spotify) ======
+
 function renderPlaylist(mood, filter=''){
   playlistEl.innerHTML = '';
   const data = getAllSongsForLangAndMood(currentLang, mood);
@@ -419,11 +418,11 @@ function renderPlaylist(mood, filter=''){
         <button class="btn primary open-spot">Spotify</button>
         <button class="fav ${favorites[k] ? 'active' : ''}" title="Toggle favorite">${favorites[k] ? '♥' : '♡'}</button>
       </div>`;
-    // clicking the whole card (except fav) opens Spotify
+    
     div.addEventListener('click', (e) => {
-      // if clicking the fav button, ignore card click
+     
       if(e.target.closest('.fav')) return;
-      // if clicking buttons let their handlers run; but still allow redirect when clicking card background
+      
       if(e.target.closest('.open-yt') || e.target.closest('.open-spot')) return;
       openSearchOnSpotify(song, lang);
     });
@@ -440,7 +439,6 @@ function renderPlaylist(mood, filter=''){
   }
 }
 
-// ====== LANGUAGE & MOOD SELECTION ======
 languageSelect.addEventListener('change', ()=>{
   currentLang = languageSelect.value;
   try { localStorage.setItem('moodTunesLang', currentLang); } catch(e){}
@@ -465,13 +463,12 @@ function selectMood(mood){
   try { localStorage.setItem('moodTunesLastMood', JSON.stringify({lang:currentLang, mood:currentMood})); } catch(e){}
 }
 
-// ====== SEARCH FILTER ======
+
 searchInput.addEventListener('input', ()=> {
   if(!currentMood) return;
   renderPlaylist(currentMood, searchInput.value.trim());
 });
 
-// ====== EXPORT / SHARE / CLEAR ======
 function exportFavoritesCSV(){
   const rows = [["Language","Title","Artist"]];
   for(const k of Object.keys(favorites)){
@@ -509,7 +506,6 @@ clearFavsBtn.addEventListener('click', ()=> {
   if(currentMood) renderPlaylist(currentMood, searchInput.value.trim());
 });
 
-// Import favorites from URL
 (function importFavoritesFromURL(){
   try {
     const params = new URLSearchParams(window.location.search);
@@ -530,7 +526,6 @@ clearFavsBtn.addEventListener('click', ()=> {
   } catch(e){ console.warn('Failed to import shared favorites', e); }
 })();
 
-// ====== TEXT MOOD DETECTION ======
 const MOOD_KEYWORDS = {
   happy: ['happy','joy','excited','good','great','fun','cheer','smile','glad','khush','khushi'],
   chill: ['calm','relaxed','chill','peace','mellow','laid','cozy','shaant','shant'],
@@ -560,7 +555,6 @@ moodTextInput.addEventListener('keydown', e => {
   }
 });
 
-// ====== ADD CUSTOM SONG HANDLER ======
 addSongBtn.addEventListener('click', ()=>{
   const title = newTitle.value.trim();
   const artist = newArtist.value.trim();
@@ -578,17 +572,16 @@ addSongBtn.addEventListener('click', ()=>{
   alert('Song added to custom list for ' + CONTENT[currentLang].label + ' • ' + mood);
 });
 
-// ====== INIT ======
 function init(){
   populateLanguages();
-  // load last language or default
+
   try {
     const lastLang = localStorage.getItem('moodTunesLang') || 'en';
     currentLang = CONTENT[lastLang] ? lastLang : 'en';
   } catch(e){ currentLang = 'en'; }
   languageSelect.value = currentLang;
   renderMoodButtons();
-  // restore last mood if present and valid
+  
   try {
     const last = JSON.parse(localStorage.getItem('moodTunesLastMood') || 'null');
     if(last && last.lang && last.mood && CONTENT[last.lang] && CONTENT[last.lang].moods[last.mood]){
