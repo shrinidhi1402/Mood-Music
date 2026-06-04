@@ -4,109 +4,161 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>MoodTunes — Add Custom Songs + Spotify Redirect</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <title>MoodTunes — Mood-Based Music Discovery</title>
+  <meta name="description" content="Discover curated music tracks based on your mood. Browse by language and mood, add custom songs, and sync to Spotify.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <!-- Firebase SDKs -->
-  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
 </head>
 
 <body>
-  <div class="wrap">
-    <main class="app" role="main" aria-labelledby="title">
-      <section class="left" aria-labelledby="mood-title">
-        <div>
-          <header>
-            <h1 id="title">MoodTunes</h1>
-            <button id="logoutBtn" class="btn secondary" style="margin-left: auto;">Logout</button>
-          </header>
-
-          <p class="hint">Pick language first — then choose mood. Add your own songs and open them directly on Spotify.
-          </p>
-        </div>
-
-       
-        <div>
-          <label for="languageSelect" class="hint">Select language</label>
-          <select id="languageSelect" class="input" style="margin-top:8px;">
-            <option value="">-- Choose a language --</option>
-          </select>
-        </div>
-
-        <!-- MOODS -->
-        <div id="moodArea" class="moods" aria-live="polite" style="margin-top:8px"></div>
-
-        <!-- FAVORITES TOGGLE -->
-        <button id="viewFavsBtn" class="mood-btn"
-          style="margin-top:12px; border-color: var(--accent-primary); background: rgba(0, 217, 255, 0.05);">
-          ❤️ View My Favorites
-        </button>
-
-        <div id="preview" class="bg-mood" style="display:none;margin-top:8px"></div>
-
-        <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
-          <input id="searchInput" class="search" placeholder="Filter songs (title or artist)" />
-          <div class="controls">
-            <button id="exportBtn" class="btn secondary" title="Export favorites as CSV">Export</button>
-            <button id="shareBtn" class="btn secondary" title="Share favorites link">Share</button>
-            <button id="clearFavsBtn" class="btn secondary" title="Clear favorites">Clear</button>
+  <div class="app-shell">
+    <main class="app-frame" role="main" aria-labelledby="title">
+      <aside class="left-panel" aria-labelledby="title">
+        <section class="hero-card">
+          <p class="eyebrow">Mood-based listening</p>
+          <h1 id="title">MoodTunes</h1>
+          <p class="hero-copy">A softer, cleaner music corner for discovering songs by feeling, language, and memory.</p>
+          <div id="saveStatus" class="sync-pill" data-state="success">
+            <span class="sync-dot"></span>
+            <span>Connected to MongoDB</span>
           </div>
-        </div>
+        </section>
 
-        <!-- ADD CUSTOM SONG -->
-        <div style="margin-top:12px">
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <div class="hint">Add your own song (saved per language)</div>
+        <section class="metrics-grid">
+          <article class="stat-card">
+            <span>Favorites</span>
+            <strong id="favCount">0</strong>
+          </article>
+          <article class="stat-card">
+            <span>Custom songs</span>
+            <strong id="customCount">0</strong>
+          </article>
+          <article class="stat-card">
+            <span>Hidden songs</span>
+            <strong id="hiddenCount">0</strong>
+          </article>
+        </section>
+
+        <section class="section-card stack">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Control room</p>
+              <h3>Curate your session</h3>
+            </div>
+            <span id="updatedAtText" class="section-note">Waiting for sync</span>
           </div>
-          <div class="form-row" style="margin-top:8px">
-            <input id="newTitle" class="input" placeholder="Song title *" required />
-            <input id="newArtist" class="input" placeholder="Artist (optional)" />
+
+          <div>
+            <label for="languageSelect" class="helper-label">Language</label>
+            <select id="languageSelect" class="input">
+              <option value="">Select language</option>
+            </select>
           </div>
-          <div class="form-row" style="margin-top:8px">
-            <button id="addSongBtn" class="btn primary" style="margin-left:auto;">Add Song</button>
+
+          <div>
+            <label class="helper-label">Pick a mood</label>
+            <div id="moodArea" class="moods" aria-live="polite"></div>
+            <button id="viewFavsBtn" class="mood-btn" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+              Favorites shelf
+            </button>
           </div>
-        </div>
 
-        <!-- Text mood detection -->
-        <div style="margin-top:12px">
-          <label for="moodText" class="hint">Describe how you feel (auto-detect mood)</label>
-          <input id="moodText" class="input" placeholder="e.g. I'm feeling energetic and pumped!" />
-        </div>
+          <div id="preview" class="bg-mood" style="display:none;"></div>
 
-        <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
-          <button id="themeToggle" class="btn secondary" title="Toggle theme">Toggle theme</button>
-        </div>
-
-        <div class="hint" style="margin-top:8px">Favorites and custom songs are saved in your browser and namespaced by
-          language. Clicking a song opens Spotify.</div>
-      </section>
-
-      <section class="right" aria-labelledby="list-title">
-        <div class="topbar">
-          <div style="display:flex;flex-direction:column">
-            <div id="listTitle" style="font-weight:700">Choose a language</div>
-            <div id="subTitle" class="hint">Then pick a mood to see curated & custom tracks</div>
+          <div>
+            <label for="searchInput" class="helper-label">Find a song</label>
+            <input id="searchInput" class="search" placeholder="Filter by title or artist" />
           </div>
-          <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
-            <div class="hint">Favorites: <span id="favCount">0</span></div>
+        </section>
+
+        <section class="section-card stack">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Add permanently</p>
+              <h3>Save custom songs to MongoDB</h3>
+            </div>
           </div>
+
+          <div class="form-row">
+            <input id="newTitle" class="input" placeholder="Song title" required />
+            <input id="newArtist" class="input" placeholder="Artist" />
+          </div>
+          <button id="addSongBtn" class="btn primary" type="button">Add to library</button>
+          <p class="section-note">New songs stay in MongoDB until you delete them from the app.</p>
+        </section>
+
+        <section class="section-card stack">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Mood assist</p>
+              <h3>Let text choose the vibe</h3>
+            </div>
+          </div>
+          <input id="moodText" class="input" placeholder="Describe how you feel..." />
+          <div class="utility-row">
+            <button id="themeToggle" class="btn secondary" type="button">Toggle theme</button>
+            <a href="/db-viewer" class="db-link" title="View database records">Open DB viewer</a>
+          </div>
+        </section>
+      </aside>
+
+      <section class="right-panel" aria-labelledby="listTitle">
+        <div class="stage-top">
+          <section class="stage-hero">
+            <p class="eyebrow">Current mood room</p>
+            <h2 id="listTitle">Select a language</h2>
+            <p id="subTitle" class="hero-copy">Then pick a mood to see your curated and saved tracks.</p>
+            <div class="chip-row">
+              <span id="languageChip" class="info-chip">Language: none</span>
+              <span id="libraryChip" class="info-chip">Visible songs: 0</span>
+              <span class="info-chip">Profile: default-profile</span>
+            </div>
+          </section>
+
+          <section class="panel insight-card">
+            <div>
+              <p class="eyebrow">Quick actions</p>
+              <h3>Portable, seeded, persistent</h3>
+            </div>
+            <div class="insight-list">
+              <article class="insight-item">
+                <strong id="dbSummaryCount">0 demo songs</strong>
+                <p class="section-note">Demo songs are seeded into MongoDB and survive restarts through Docker volumes.</p>
+              </article>
+              <article class="insight-item">
+                <strong>Export or share favorites</strong>
+                <p class="section-note">Use the actions below to move your current favorites around quickly.</p>
+              </article>
+            </div>
+          </section>
         </div>
 
-        <div id="playlist" class="playlist">
-          <div class="empty">Pick a language and mood to display curated tracks.</div>
-        </div>
+        <section class="panel playlist-shell">
+          <div class="playlist-head">
+            <div>
+              <p class="eyebrow">Playlist board</p>
+              <h3>Songs with labels and source tags</h3>
+            </div>
+            <div class="controls">
+              <button id="exportBtn" class="btn secondary" type="button" title="Export favorites as CSV">Export</button>
+              <button id="shareBtn" class="btn secondary" type="button" title="Share favorites link">Share</button>
+              <button id="clearFavsBtn" class="btn secondary" type="button" title="Clear favorites">Clear favorites</button>
+            </div>
+          </div>
 
-        <div class="footer">
-          <div>Built with HTML • CSS • JS — Mood + Language + Custom Songs</div>
-          <div class="hint">Tip: Click a song card to open Spotify search for that track.</div>
-        </div>
+          <div id="playlist" class="playlist">
+            <div class="empty">Select a language and mood to discover tracks.</div>
+          </div>
+
+          <p class="footer-note">Tip: click any song card to open Spotify, or use the DB viewer to inspect exactly what is saved in MongoDB.</p>
+        </section>
       </section>
     </main>
   </div>
 
-  <!-- Song Selection Modal -->
   <div id="songModal" class="modal" style="display:none;">
     <div class="modal-content">
       <div class="modal-header">
@@ -114,13 +166,13 @@
         <button class="modal-close" id="closeModal">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="hint" style="margin-bottom: 16px;">Multiple songs found. Please select one:</p>
+        <p class="modal-note" style="margin-bottom: 16px;">Multiple matches were found. Pick the one you want to save permanently.</p>
         <div id="songOptions" class="song-options"></div>
       </div>
     </div>
   </div>
 
-  <script src="script.js?v=20260309" defer></script>
+  <script src="script.js?v=20260518" defer></script>
 </body>
 
 </html>

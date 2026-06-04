@@ -1,0 +1,35 @@
+services:
+  app:
+    build:
+      context: .
+    container_name: moodmusic-app
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      PORT: 8000
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB_NAME: moodmusic
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    container_name: moodmusic-mongo
+    environment:
+      MONGO_INITDB_DATABASE: moodmusic
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    ports:
+      - "27017:27017"
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  mongo-data:

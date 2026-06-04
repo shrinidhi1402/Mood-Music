@@ -1,36 +1,15 @@
-// ====== FIREBASE INITIALIZATION ======
-const firebaseConfig = {
-  apiKey: "AIzaSyDpXTwmLvrWy_ypN3l5vwAUHBkHeiLVjJo",
-  authDomain: "moodmusic-d128c.firebaseapp.com",
-  databaseURL: "https://moodmusic-d128c-default-rtdb.firebaseio.com",
-  projectId: "moodmusic-d128c",
-  storageBucket: "moodmusic-d128c.firebasestorage.app",
-  messagingSenderId: "393641821759",
-  appId: "1:393641821759:web:88ebf78c70e49000239a8a",
-  measurementId: "G-QYCE320G6Z"
+const STORAGE_KEYS = {
+  favorites: 'moodTunesFavorites',
+  customSongs: 'moodTunesCustomSongs',
+  hiddenSongs: 'moodTunesHiddenSongs'
 };
-firebase.initializeApp(firebaseConfig);
-const database = firebase.database();
-
-let currentUser = { uid: 'public' };
-
-try {
-  database.ref('users/' + currentUser.uid + '/lastLogin').set(new Date().toISOString())
-    .catch(err => console.warn('Database update failed:', err));
-} catch (e) {
-  console.warn('Database not configured:', e);
-}
-
-// Logout logic
-document.getElementById('logoutBtn')?.addEventListener('click', () => {
-  window.location.reload();
-});
+const PROFILE_ID = 'default-profile';
 
 // ====== BASE CONTENT (language + mood tracks) ======
 const CONTENT = {
   en: {
     label: 'English',
-    flag: '🇺🇸',
+    flag: '',
     moods: {
       happy: [
         { title: "Can't Stop the Feeling!", artist: "Justin Timberlake" },
@@ -78,7 +57,7 @@ const CONTENT = {
   },
   hi: {
     label: 'Hindi',
-    flag: '🇮🇳',
+    flag: '',
     moods: {
       happy: [
         { title: "Nashe Si Chadh Gayi", artist: "Arijit Singh" },
@@ -126,7 +105,7 @@ const CONTENT = {
   },
   kn: {
     label: 'Kannada',
-    flag: '🇮🇳',
+    flag: '',
     moods: {
       happy: [
         { title: "Jigijigi", artist: "Vijay Prakash" },
@@ -174,7 +153,7 @@ const CONTENT = {
   },
   ta: {
     label: 'Tamil',
-    flag: '🇮🇳',
+    flag: '',
     moods: {
       happy: [
         { title: "Aalaporaan Tamizhan", artist: "Kailash Kher" },
@@ -222,7 +201,7 @@ const CONTENT = {
   },
   te: {
     label: 'Telugu',
-    flag: '🇮🇳',
+    flag: '',
     moods: {
       happy: [
         { title: "Butta Bomma", artist: "Armaan Malik" },
@@ -270,7 +249,7 @@ const CONTENT = {
   },
   es: {
     label: 'Spanish',
-    flag: '🇪🇸',
+    flag: '',
     moods: {
       happy: [
         { title: "Vivir Mi Vida", artist: "Marc Anthony" },
@@ -318,7 +297,7 @@ const CONTENT = {
   },
   fr: {
     label: 'French',
-    flag: '🇫🇷',
+    flag: '',
     moods: {
       happy: [
         { title: "Dernière Danse", artist: "Indila" },
@@ -386,45 +365,250 @@ const viewFavsBtn = document.getElementById('viewFavsBtn');
 const songModal = document.getElementById('songModal');
 const songOptions = document.getElementById('songOptions');
 const closeModal = document.getElementById('closeModal');
+const customCountEl = document.getElementById('customCount');
+const hiddenCountEl = document.getElementById('hiddenCount');
+const saveStatusEl = document.getElementById('saveStatus');
+const updatedAtTextEl = document.getElementById('updatedAtText');
+const languageChipEl = document.getElementById('languageChip');
+const libraryChipEl = document.getElementById('libraryChip');
+const dbSummaryCountEl = document.getElementById('dbSummaryCount');
 
 let currentLang = null;
 let currentMood = null;
 let favorites = {};
 let customSongs = {};
 let hiddenSongs = {};
+let saveTimer = null;
+let pendingAction = null;
+let lastSyncedAt = null;
 
-// ====== FIREBASE DATA HELPERS ======
-function getUserRef() {
-  if (!currentUser) return null;
-  return database.ref('users/' + currentUser.uid);
+async function requestState(method = 'GET', body) {
+  const response = await fetch(`/api/state?profileId=${encodeURIComponent(PROFILE_ID)}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+
+  if (!response.ok) {
+    throw new Error(`State request failed with status ${response.status}`);
+  }
+
+  return response.json();
 }
 
-function loadUserData() {
-  if (!currentUser) return Promise.resolve();
-  
-  return getUserRef().once('value').then(snapshot => {
-    const data = snapshot.val() || {};
-    favorites = data.favorites || {};
-    customSongs = data.customSongs || {};
-    hiddenSongs = data.hiddenSongs || {};
-    updateFavCount();
-  });
+function getCurrentStatePayload() {
+  return {
+    profileId: PROFILE_ID,
+    favorites,
+    customSongs,
+    hiddenSongs,
+    action: pendingAction
+  };
+}
+
+function writeLocalBackup() {
+  localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify(favorites));
+  localStorage.setItem(STORAGE_KEYS.customSongs, JSON.stringify(customSongs));
+  localStorage.setItem(STORAGE_KEYS.hiddenSongs, JSON.stringify(hiddenSongs));
+}
+
+function formatDateTime(value) {
+  if (!value) {
+    return 'Not synced yet';
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return 'Not synced yet';
+  }
+
+  return date.toLocaleString();
+}
+
+function setSyncStatus(message, state = 'success') {
+  if (!saveStatusEl) {
+    return;
+  }
+
+  saveStatusEl.dataset.state = state;
+  saveStatusEl.innerHTML = `<span class="sync-dot"></span><span>${message}</span>`;
+}
+
+function countCustomSongsTotal() {
+  return Object.values(customSongs).reduce(
+    (total, songs) => total + (Array.isArray(songs) ? songs.length : 0),
+    0
+  );
+}
+
+function countHiddenSongsTotal() {
+  return Object.keys(hiddenSongs).length;
+}
+
+function countVisibleSongsForCurrentView() {
+  if (!currentLang || !CONTENT[currentLang]) {
+    return 0;
+  }
+
+  if (currentMood && currentMood !== 'favorites') {
+    return getAllSongsForLangAndMood(currentLang, currentMood).length;
+  }
+
+  const seen = new Set();
+
+  for (const mood of Object.keys(CONTENT[currentLang].moods)) {
+    for (const song of getAllSongsForLangAndMood(currentLang, mood)) {
+      seen.add(formatKey(song, currentLang));
+    }
+  }
+
+  return seen.size;
+}
+
+function updateDashboardStats() {
+  updateFavCount();
+
+  if (customCountEl) {
+    customCountEl.textContent = String(countCustomSongsTotal());
+  }
+
+  if (hiddenCountEl) {
+    hiddenCountEl.textContent = String(countHiddenSongsTotal());
+  }
+
+  if (updatedAtTextEl) {
+    updatedAtTextEl.textContent = `Last sync: ${formatDateTime(lastSyncedAt)}`;
+  }
+
+  if (languageChipEl) {
+    const label = currentLang && CONTENT[currentLang] ? CONTENT[currentLang].label : 'none';
+    languageChipEl.textContent = `Language: ${label}`;
+  }
+
+  if (libraryChipEl) {
+    libraryChipEl.textContent = `Visible songs: ${countVisibleSongsForCurrentView()}`;
+  }
+
+  if (dbSummaryCountEl) {
+    const demoCount = (customSongs.en?.length || 0) + (customSongs.hi?.length || 0);
+    dbSummaryCountEl.textContent = `${demoCount} Mongo-backed songs`;
+  }
+}
+
+function readStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (error) {
+    console.warn(`Failed to read ${key} from localStorage:`, error);
+    return fallback;
+  }
+}
+
+async function persistUserData() {
+  const actionToSave = pendingAction;
+  setSyncStatus('Saving changes to MongoDB...', 'saving');
+  await requestState('PUT', getCurrentStatePayload());
+  if (pendingAction === actionToSave) {
+    pendingAction = null;
+  }
+  lastSyncedAt = new Date().toISOString();
+  setSyncStatus('Saved to MongoDB', 'success');
+  updateDashboardStats();
+}
+
+function queueSaveUserData(action = null) {
+  pendingAction = action;
+  writeLocalBackup();
+  updateDashboardStats();
+  setSyncStatus('Changes queued for MongoDB...', 'saving');
+
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+  }
+
+  saveTimer = setTimeout(() => {
+    persistUserData().catch(error => {
+      console.warn('Failed to sync state to MongoDB:', error);
+      setSyncStatus('MongoDB sync failed, local backup kept', 'error');
+    });
+  }, 250);
+}
+
+async function loadUserData() {
+  const localFavorites = readStorage(STORAGE_KEYS.favorites, {});
+  const localCustomSongs = readStorage(STORAGE_KEYS.customSongs, {});
+  const localHiddenSongs = readStorage(STORAGE_KEYS.hiddenSongs, {});
+
+  try {
+    const remoteState = await requestState();
+    favorites = remoteState.favorites || {};
+    customSongs = remoteState.customSongs || {};
+    hiddenSongs = remoteState.hiddenSongs || {};
+    lastSyncedAt = remoteState.updatedAt || remoteState.createdAt || null;
+
+    const remoteIsEmpty =
+      Object.keys(favorites).length === 0 &&
+      Object.keys(customSongs).length === 0 &&
+      Object.keys(hiddenSongs).length === 0;
+
+    const localHasData =
+      Object.keys(localFavorites).length > 0 ||
+      Object.keys(localCustomSongs).length > 0 ||
+      Object.keys(localHiddenSongs).length > 0;
+
+    if (remoteIsEmpty && localHasData) {
+      favorites = localFavorites;
+      customSongs = localCustomSongs;
+      hiddenSongs = localHiddenSongs;
+      await persistUserData();
+    } else {
+      writeLocalBackup();
+      setSyncStatus('Loaded from MongoDB', 'success');
+    }
+  } catch (error) {
+    console.warn('Falling back to local browser data because MongoDB sync failed:', error);
+    favorites = localFavorites;
+    customSongs = localCustomSongs;
+    hiddenSongs = localHiddenSongs;
+    setSyncStatus('Using browser backup only', 'error');
+  }
+
+  updateDashboardStats();
 }
 
 function saveFavorites() {
-  if (!currentUser) return;
-  getUserRef().child('favorites').set(favorites);
-  updateFavCount();
+  queueSaveUserData();
 }
 
-function saveCustomSongs() {
-  if (!currentUser) return;
-  getUserRef().child('customSongs').set(customSongs);
+function saveFavoritesWithAction(action) {
+  queueSaveUserData(action);
 }
 
-function saveHiddenSongs() {
-  if (!currentUser) return;
-  getUserRef().child('hiddenSongs').set(hiddenSongs);
+function saveCustomSongs(action = null) {
+  queueSaveUserData(action);
+}
+
+function saveHiddenSongs(action = null) {
+  queueSaveUserData(action);
+}
+
+function createSongAction(type, message, song, extra = {}) {
+  return {
+    type,
+    message,
+    song: {
+      title: song.title || '',
+      artist: song.artist || '',
+      lang: extra.lang || song.lang || currentLang || '',
+      mood: extra.mood || song.mood || currentMood || '',
+      custom: typeof extra.custom === 'boolean' ? extra.custom : Boolean(song.custom)
+    },
+    lang: extra.lang || song.lang || currentLang || '',
+    mood: extra.mood || song.mood || currentMood || ''
+  };
 }
 
 function updateFavCount() {
@@ -465,30 +649,20 @@ themeToggle.addEventListener('click', () => {
 
 // ====== RENDER LANGUAGES AS DROPDOWN ======
 function populateLanguages() {
-  console.log('🔍 populateLanguages called');
   const languageSelect = document.getElementById('languageSelect');
-  console.log('🔍 languageSelect element:', languageSelect);
-  console.log('🔍 CONTENT keys:', Object.keys(CONTENT));
-  
   if (!languageSelect) {
-    console.error('❌ languageSelect element not found');
     return;
   }
-  
-  // Only show Hindi and English for now
-  const allowedLanguages = ['en', 'hi'];
-  
-  languageSelect.innerHTML = '<option value="">-- Choose a language --</option>';
-  for (const code of allowedLanguages) {
-    if (CONTENT[code]) {
-      const opt = document.createElement('option');
-      opt.value = code;
-      opt.textContent = `${CONTENT[code].flag} ${CONTENT[code].label}`;
-      languageSelect.appendChild(opt);
-      console.log('✅ Added option:', code, CONTENT[code].label);
-    }
+
+  languageSelect.innerHTML = '<option value="">Select language</option>';
+  const languages = Object.entries(CONTENT).sort(([, a], [, b]) => a.label.localeCompare(b.label));
+
+  for (const [code, language] of languages) {
+    const opt = document.createElement('option');
+    opt.value = code;
+    opt.textContent = language.label;
+    languageSelect.appendChild(opt);
   }
-  console.log('🔍 populateLanguages completed. Total options:', languageSelect.options.length);
 }
 
 function selectLanguage(lang) {
@@ -507,7 +681,7 @@ function selectLanguage(lang) {
   preview.style.display = 'none';
   renderMoodButtons();
   playlistEl.innerHTML = `<div class="empty">Pick a mood to display curated tracks in ${CONTENT[currentLang].label}.</div>`;
-  updateFavCount();
+  updateDashboardStats();
 }
 
 function renderMoodButtons() {
@@ -518,22 +692,22 @@ function renderMoodButtons() {
     btn.className = 'mood-btn';
     btn.dataset.mood = mood;
     const label = mood.charAt(0).toUpperCase() + mood.slice(1);
-    btn.innerHTML = `${moodEmoji(mood)} ${label}`;
+    btn.innerHTML = `${moodSvgIcon(mood)} ${label}`;
     btn.addEventListener('click', () => selectMood(mood));
     moodArea.appendChild(btn);
   }
 }
 
-function moodEmoji(mood) {
-  const emojis = {
-    happy: '😊',
-    romantic: '💕',
-    chill: '😌',
-    focus: '🧠',
-    sad: '😔',
-    energetic: '⚡'
+function moodSvgIcon(mood) {
+  const icons = {
+    happy: '<svg class="mood-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-4-8a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zm5 0a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zm-5.5 3.5a.75.75 0 0 1 1.06.04A4 4 0 0 0 12 17a4 4 0 0 0 3.44-1.46.75.75 0 1 1 1.12 1A5.5 5.5 0 0 1 12 18.5a5.5 5.5 0 0 1-4.56-1.96.75.75 0 0 1 .06-1.04z"/></svg>',
+    romantic: '<svg class="mood-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>',
+    chill: '<svg class="mood-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v1.5A6.5 6.5 0 0 1 18.5 11H20a8 8 0 0 0-8-8zm0 4v1.5A2.5 2.5 0 0 1 14.5 11H16a4 4 0 0 0-4-4zM4.22 11A8 8 0 0 1 12 3v2a6 6 0 0 0-5.78 6H4.22zM2 13v3c0 1.1.9 2 2 2h4v-2H4v-3H2zm18 0v3h-4v2h4c1.1 0 2-.9 2-2v-3h-2zm-8 5v3h-2v-3H8l4-4 4 4h-2z"/></svg>',
+    focus: '<svg class="mood-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-1-13h2v6h-2zm0 8h2v2h-2z"/></svg>',
+    sad: '<svg class="mood-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zM8 10a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zm5 0a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zm-5 6.5a.75.75 0 0 1-.06-1.04A5.5 5.5 0 0 1 12 13.5a5.5 5.5 0 0 1 4.56 1.96.75.75 0 1 1-1.12 1A4 4 0 0 0 12 15a4 4 0 0 0-3.44 1.46.75.75 0 0 1-1.06-.04z"/></svg>',
+    energetic: '<svg class="mood-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>'
   };
-  return emojis[mood] || '🎵';
+  return icons[mood] || '<svg class="mood-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
 }
 
 // ====== MERGE CUSTOM SONGS WITH BASE CONTENT FOR CURRENT LANG ======
@@ -567,15 +741,21 @@ function renderPlaylist(mood, filter = '') {
     const div = document.createElement('div');
     div.className = 'song';
     div.innerHTML = `
-      <div>
-        <div class="title">${song.title}${song.custom ? ' • (custom)' : ''}</div>
+      <div class="song-top">
+        <div class="song-badges">
+          <span class="song-badge">${CONTENT[lang].label}</span>
+          <span class="song-badge">${mood}</span>
+          <span class="song-badge ${song.custom ? 'custom' : ''}">${song.custom ? 'saved in db' : 'curated'}</span>
+        </div>
+        <div class="title">${song.title}</div>
         <div class="artist">${song.artist || 'Unknown Artist'}</div>
+        <div class="song-meta">Stored in MongoDB until you choose to delete it.</div>
       </div>
       <div class="actions">
         <button class="btn secondary open-yt">YouTube</button>
         <button class="btn primary open-spot">Spotify</button>
-        <button class="btn secondary delete-btn" title="Delete song">🗑️</button>
-        <button class="fav ${favorites[k] ? 'active' : ''}" title="Toggle favorite">${favorites[k] ? '♥' : '♡'}</button>
+        <button class="btn secondary delete-btn" title="Delete song"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
+        <button class="fav ${favorites[k] ? 'active' : ''}" title="Toggle favorite">${favorites[k] ? '&#9829;' : '&#9825;'}</button>
       </div>`;
     
     // Clicking the whole card (except buttons) opens Spotify
@@ -605,21 +785,22 @@ function renderPlaylist(mood, filter = '') {
       if (song.custom) {
         if (customSongs[lang]) {
           customSongs[lang] = customSongs[lang].filter(s => !(s.title === song.title && s.artist === song.artist));
-          saveCustomSongs();
+          saveCustomSongs(createSongAction('delete-custom-song', `Deleted custom song "${song.title}"`, song, { lang, mood, custom: true }));
         }
       } else {
         // If built-in, add to hiddenSongs
         hiddenSongs[k] = true;
-        saveHiddenSongs();
+        saveHiddenSongs(createSongAction('hide-song', `Hidden built-in song "${song.title}"`, song, { lang, mood }));
       }
 
       // Also remove from favorites if present
       if (favorites[k]) {
         delete favorites[k];
-        saveFavorites();
+        saveFavoritesWithAction(createSongAction('remove-favorite', `Removed favorite "${song.title}"`, song, { lang, mood }));
       }
 
       renderPlaylist(mood, searchInput.value.trim());
+      updateDashboardStats();
     });
 
     const favBtn = div.querySelector('.fav');
@@ -629,12 +810,14 @@ function renderPlaylist(mood, filter = '') {
         delete favorites[k];
         favBtn.classList.remove('active');
         favBtn.textContent = '♡';
+        saveFavoritesWithAction(createSongAction('remove-favorite', `Removed favorite "${song.title}"`, song, { lang, mood }));
       } else {
         favorites[k] = { ...song, lang };
         favBtn.classList.add('active');
         favBtn.textContent = '♥';
+        saveFavoritesWithAction(createSongAction('add-favorite', `Added favorite "${song.title}"`, song, { lang, mood }));
       }
-      saveFavorites();
+      updateDashboardStats();
     });
     
     playlistEl.appendChild(div);
@@ -650,8 +833,8 @@ function selectMood(mood) {
 
   if (mood === 'favorites') {
     viewFavsBtn.classList.add('active');
-    listTitle.textContent = `My Favorites ❤️`;
-    subTitle.textContent = `All your starred tracks across all languages.`;
+    listTitle.textContent = 'My Favorites';
+    subTitle.textContent = 'All your starred tracks across all languages.';
     preview.style.display = 'none';
     renderFavorites(searchInput.value.trim());
   } else {
@@ -664,6 +847,8 @@ function selectMood(mood) {
     preview.textContent = `${CONTENT[currentLang].label} • ${mood.toUpperCase()}`;
     renderPlaylist(mood, searchInput.value.trim());
   }
+
+  updateDashboardStats();
   
   try {
     localStorage.setItem('moodTunesLastMood', JSON.stringify({ lang: currentLang, mood: currentMood }));
@@ -693,15 +878,20 @@ function renderFavorites(filter = '') {
     const div = document.createElement('div');
     div.className = 'song';
     div.innerHTML = `
-      <div>
-        <div class="title">${song.title}${song.custom ? ' • (custom)' : ''}</div>
-        <div class="artist">${song.artist || 'Unknown Artist'} <span class="hint" style="font-size:10px">(${lang.toUpperCase()})</span></div>
+      <div class="song-top">
+        <div class="song-badges">
+          <span class="song-badge">${(CONTENT[lang] && CONTENT[lang].label) || lang.toUpperCase()}</span>
+          <span class="song-badge ${song.custom ? 'custom' : ''}">${song.custom ? 'saved in db' : 'favorite'}</span>
+        </div>
+        <div class="title">${song.title}</div>
+        <div class="artist">${song.artist || 'Unknown Artist'}</div>
+        <div class="song-meta">Kept across sessions through MongoDB sync.</div>
       </div>
       <div class="actions">
         <button class="btn secondary open-yt">YouTube</button>
         <button class="btn primary open-spot">Spotify</button>
-        <button class="btn secondary delete-btn" title="Delete globally">🗑️</button>
-        <button class="fav active" title="Remove from favorites">♥</button>
+        <button class="btn secondary delete-btn" title="Delete globally"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
+        <button class="fav active" title="Remove from favorites">&#9829;</button>
       </div>`;
 
     div.addEventListener('click', (e) => {
@@ -729,27 +919,29 @@ function renderFavorites(filter = '') {
       if (song.custom) {
         if (customSongs[lang]) {
           customSongs[lang] = customSongs[lang].filter(s => !(s.title === song.title && s.artist === song.artist));
-          saveCustomSongs();
+          saveCustomSongs(createSongAction('delete-custom-song', `Deleted custom song "${song.title}"`, song, { lang, custom: true }));
         }
       } else {
         // If built-in, add to hiddenSongs
         hiddenSongs[k] = true;
-        saveHiddenSongs();
+        saveHiddenSongs(createSongAction('hide-song', `Hidden built-in song "${song.title}"`, song, { lang }));
       }
 
       // remove from favorites
       delete favorites[k];
-      saveFavorites();
+      saveFavoritesWithAction(createSongAction('remove-favorite', `Removed favorite "${song.title}"`, song, { lang }));
 
       renderFavorites(searchInput.value.trim()); // refresh view
+      updateDashboardStats();
     });
 
     const favBtn = div.querySelector('.fav');
     favBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       delete favorites[k];
-      saveFavorites();
+      saveFavoritesWithAction(createSongAction('remove-favorite', `Removed favorite "${song.title}"`, song, { lang }));
       renderFavorites(searchInput.value.trim()); // refresh view
+      updateDashboardStats();
     });
     
     playlistEl.appendChild(div);
@@ -811,9 +1003,16 @@ shareBtn.addEventListener('click', () => {
 clearFavsBtn.addEventListener('click', () => {
   if (!confirm('Clear all favorites?')) return;
   favorites = {};
-  saveFavorites();
+  saveFavoritesWithAction({
+    type: 'clear-favorites',
+    message: 'Cleared all favorites',
+    song: null,
+    lang: currentLang || '',
+    mood: currentMood || ''
+  });
   if (currentMood === 'favorites') renderFavorites(searchInput.value.trim());
   else if (currentMood) renderPlaylist(currentMood, searchInput.value.trim());
+  updateDashboardStats();
 });
 
 // Import favorites from URL
@@ -830,7 +1029,13 @@ clearFavsBtn.addEventListener('click', () => {
         const k = `${s.lang || 'en'}|${s.title} - ${s.artist}`;
         favorites[k] = s;
       }
-      saveFavorites();
+      saveFavoritesWithAction({
+        type: 'import-favorites',
+        message: `Imported ${payload.favorites.length} favorites from share link`,
+        song: null,
+        lang: currentLang || '',
+        mood: currentMood || ''
+      });
       if (currentMood) {
         if (currentMood === 'favorites') renderFavorites(searchInput.value.trim());
         else renderPlaylist(currentMood, searchInput.value.trim());
@@ -873,6 +1078,10 @@ function detectMoodFromText(text) {
 
 moodTextInput.addEventListener('keydown', e => {
   if (e.key === 'Enter') {
+    if (!currentLang || !CONTENT[currentLang]) {
+      alert('Select a language first.');
+      return;
+    }
     const mood = detectMoodFromText(moodTextInput.value.trim());
     if (!mood) {
       alert('Could not detect mood from text. Try words like "happy", "romantic", "calm", "focus", "sad", or "energetic".');
@@ -975,7 +1184,7 @@ function showSongSelectionModal(results, callback) {
   songOptions.innerHTML = '';
   
   if (results.length === 0) {
-    songOptions.innerHTML = '<p class="hint">No results found.</p>';
+    songOptions.innerHTML = '<p class="section-note">No results found.</p>';
     return;
   }
   
@@ -1066,7 +1275,7 @@ function addCustomSongToDatabase(song) {
   }
   
   customSongs[currentLang].push(song);
-  saveCustomSongs();
+  saveCustomSongs(createSongAction('add-custom-song', `Added custom song "${song.title}"`, song, { lang: currentLang, mood: song.mood, custom: true }));
   
   // Clear inputs
   newTitle.value = '';
@@ -1076,18 +1285,18 @@ function addCustomSongToDatabase(song) {
   if (currentMood === song.mood) {
     renderPlaylist(currentMood, searchInput.value.trim());
   }
+
+  updateDashboardStats();
   
-  alert(`Song added to ${CONTENT[currentLang].label} • ${song.mood}`);
+  alert(`Song added: ${song.title} by ${song.artist} to ${CONTENT[currentLang].label} • ${song.mood}`);
 }
 
 // ====== INIT ======
 function init() {
-  console.log('🚀 init() called');
   populateLanguages();
 
   // Setup language dropdown change listener right away so the UI is usable immediately.
   const languageSelect = document.getElementById('languageSelect');
-  console.log('🚀 Setting up change listener on:', languageSelect);
   if (languageSelect) {
     languageSelect.addEventListener('change', (e) => {
       const lang = e.target.value;
@@ -1098,14 +1307,10 @@ function init() {
   }
 
   loadUserData()
-    .then(() => {
-      console.log('🚀 loadUserData completed');
-    })
     .catch((error) => {
-      console.warn('⚠️ Firebase database error (continuing anyway):', error);
+      console.warn('Failed to load local data:', error);
     })
     .finally(() => {
-      console.log('🚀 Initializing UI...');
       // Load last language or default
       try {
         const lastLang = localStorage.getItem('moodTunesLang') || 'en';
@@ -1126,7 +1331,7 @@ function init() {
         }
       } catch (e) { }
       
-      updateFavCount();
+      updateDashboardStats();
     });
 }
 

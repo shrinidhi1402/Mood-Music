@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MoodTunes DB Viewer</title>
+  <meta name="description" content="Inspect MoodTunes MongoDB data with labeled sections and summaries." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="db-viewer.css">
+</head>
+
+<body>
+  <div class="viewer-shell">
+    <header class="viewer-hero">
+      <div>
+        <p class="eyebrow">MongoDB dashboard</p>
+        <h1>MoodTunes DB Viewer</h1>
+        <p class="hero-copy">Readable labels, profile summaries, recent actions, and raw state in one place.</p>
+      </div>
+
+      <div class="hero-actions">
+        <a class="viewer-btn secondary" href="/app">Back to app</a>
+        <button id="refreshBtn" class="viewer-btn primary" type="button">Refresh data</button>
+      </div>
+    </header>
+
+    <section class="summary-grid">
+      <article class="summary-card">
+        <span class="summary-label">Database</span>
+        <strong id="databaseName">Loading...</strong>
+        <span id="mongoUri" class="summary-subtle"></span>
+      </article>
+      <article class="summary-card">
+        <span class="summary-label">Profiles</span>
+        <strong id="profileCount">0</strong>
+        <span class="summary-subtle">Mongo documents in `user_states`</span>
+      </article>
+      <article class="summary-card">
+        <span class="summary-label">Custom Songs</span>
+        <strong id="customCount">0</strong>
+        <span class="summary-subtle">Seeded + user-added songs</span>
+      </article>
+      <article class="summary-card">
+        <span class="summary-label">Favorites / Hidden</span>
+        <strong id="favoritesHidden">0 / 0</strong>
+        <span class="summary-subtle">Across all profiles</span>
+      </article>
+    </section>
+
+    <main class="viewer-grid">
+      <section class="viewer-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Profiles</p>
+            <h2>Saved profile summaries</h2>
+          </div>
+          <span id="generatedAt" class="summary-subtle"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Profile</th>
+                <th>Favorites</th>
+                <th>Custom songs</th>
+                <th>Hidden</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+            <tbody id="profilesTable"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="viewer-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Selected profile</p>
+            <h2 id="selectedProfileTitle">default-profile</h2>
+          </div>
+        </div>
+        <div class="profile-meta">
+          <div class="mini-stat">
+            <span>Created</span>
+            <strong id="createdAtValue">-</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Updated</span>
+            <strong id="updatedAtValue">-</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Languages</span>
+            <strong id="languagesValue">-</strong>
+          </div>
+        </div>
+        <div id="languageBreakdown" class="pill-row"></div>
+      </section>
+
+      <section class="viewer-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Custom songs</p>
+            <h2>Persisted song rows</h2>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Artist</th>
+                <th>Language</th>
+                <th>Mood</th>
+              </tr>
+            </thead>
+            <tbody id="customSongsTable"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="viewer-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Recent actions</p>
+            <h2>Latest Mongo history</h2>
+          </div>
+        </div>
+        <div id="recentActions" class="action-list"></div>
+      </section>
+
+      <section class="viewer-card viewer-card-wide">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Raw profile JSON</p>
+            <h2>Exact saved state</h2>
+          </div>
+        </div>
+        <pre id="rawJson" class="json-block"></pre>
+      </section>
+    </main>
+  </div>
+
+  <script src="db-viewer.js" defer></script>
+</body>
+
+</html>

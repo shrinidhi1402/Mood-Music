@@ -4,8 +4,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MoodTunes — Login / Sign Up</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <title>MoodTunes — Auth Removed</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="auth.css">
 </head>
 
@@ -13,65 +15,36 @@
     <div class="auth-wrap">
         <div class="auth-card">
             <header class="auth-header">
+                <p class="auth-eyebrow">Project status</p>
                 <h1>MoodTunes</h1>
-                <p id="authSubtitle">Join the vibes. Start your journey.</p>
+                <p class="auth-subtitle">The app now uses a lighter flow focused on MongoDB-backed music data instead of the old Firebase auth setup.</p>
             </header>
 
-            <div class="auth-body">
-                <!-- Google Login -->
-                <button id="googleLoginBtn" class="btn google-btn">
-                    <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/layout/google.svg" alt="Google">
-                    <span>Continue with Google</span>
-                </button>
-
-                <div class="divider">
-                    <span>or sign in with email</span>
-                </div>
-
-                <!-- Auth Form -->
-                <form id="authForm" class="auth-form">
-                    <div class="form-group">
-                        <label for="email">Email Address</label>
-                        <input type="email" id="email" class="input" placeholder="you@example.com" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="password">Password</label>
-                        <input type="password" id="password" class="input" placeholder="••••••••" required minlength="6">
-                    </div>
-                    <div class="form-group" id="confirmPasswordGroup" style="display:none;">
-                        <label for="confirmPassword">Confirm Password</label>
-                        <input type="password" id="confirmPassword" class="input" placeholder="••••••••">
-                    </div>
-                    <button type="submit" id="submitBtn" class="btn primary full">Sign In</button>
-                </form>
-                
-                <!-- OTP Verification Form (Hidden by default) -->
-                <div id="otpVerification" class="auth-form" style="display:none; margin-top: 20px;">
-                    <p style="text-align: center; margin-bottom: 15px; color: #00d9ff;">
-                        We've sent a 6-digit OTP to your email. Please enter it below to verify your account.
+            <div class="auth-grid">
+                <section class="auth-panel auth-stack">
+                    <h2>What changed</h2>
+                    <p class="auth-note">
+                        Firebase login, Google sign-in, OTP verification, and Realtime Database hooks have been removed from this project.
                     </p>
-                    <div class="form-group">
-                        <label for="otpInput">Enter OTP</label>
-                        <input type="text" id="otpInput" class="input" placeholder="Enter 6-digit code" maxlength="6" pattern="[0-9]{6}" required>
-                    </div>
-                    <button id="verifyOtpBtn" class="btn primary full" style="margin-bottom: 10px;">Verify OTP</button>
-                    <button id="resendOtpBtn" class="btn secondary full">Resend OTP</button>
-                </div>
+                    <p class="auth-note">
+                        Favorites, hidden songs, and custom songs now persist in MongoDB, and the Docker setup keeps that data around between restarts.
+                    </p>
+                    <a class="btn primary" href="moodmusic.html">Open MoodTunes</a>
+                </section>
+
+                <section class="auth-panel auth-stack">
+                    <h2>Current repo shape</h2>
+                    <span class="auth-pill">Express app + MongoDB</span>
+                    <span class="auth-pill">Docker-ready for GitHub forks</span>
+                    <span class="auth-pill">DB viewer included for easy inspection</span>
+                </section>
             </div>
 
             <footer class="auth-footer">
-                <p id="toggleText">Don't have an account? <a href="#" id="toggleAuth">Sign Up</a></p>
+                <p>Next step if you want auth again: connect this page to your own backend auth API and user model.</p>
             </footer>
         </div>
     </div>
-
-    <!-- Firebase SDKs -->
-    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
-    <!-- EmailJS SDK -->
-    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
-    <script src="auth.js"></script>
 </body>
 
 </html>
